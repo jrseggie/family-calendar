@@ -32,6 +32,7 @@
 
   // ---------- sending: straight away when there's a connection, otherwise kept and sent later in the same order
   async function send(op) {
+    L.edits = (L.edits || 0) + 1;   // a check that left before this change must not draw the list as it was (2026-12-02)
     setQueue([...queue(), op]);
     await flush();
   }
@@ -132,12 +133,16 @@
     const copy = store.get(`lists.copy.${id}`, null);
     if (copy) { L.list = copy.list; L.items = copy.items; L.suggestions = copy.suggestions || []; L.dept = copy.dept || {}; L.departments = copy.departments || []; drawList(); } else { L.dept = {}; L.departments = []; $("#main").innerHTML = `<p class="muted pad">Loading…</p>`; }   // categories belong to the list
     await flush();
-    try { take(await apiCall("GET", `lists/${id}`)); } catch (e) { if (!copy) { L.open = null; remember(null); $("#main").innerHTML = `<p class="pad err">${esc(e.message)}</p>`; return; } }
+    const e0 = L.edits;
+    try { const r = await apiCall("GET", `lists/${id}`); if (!copy || (L.edits === e0 && !queue().length)) take(r); } catch (e) { if (!copy) { L.open = null; remember(null); $("#main").innerHTML = `<p class="pad err">${esc(e.message)}</p>`; return; } }
     clearInterval(L.timer);
     L.timer = setInterval(async () => {   // other people's changes, every few seconds while the list is open and on screen
       if (state.view !== "lists" || L.open !== id) { clearInterval(L.timer); return; }
       if (document.hidden || queue().length || document.activeElement?.closest?.("#ladd")) return;
-      try { take(await apiCall("GET", `lists/${id}`)); } catch { /* no connection: keep the copy */ }
+      // 2026-12-02: a ticked line sometimes came back for a few seconds - a check already on its way when you tapped
+      // brought the list as it was before the tap. Such an answer is thrown away; the next check has the tick.
+      const e0 = L.edits;
+      try { const r = await apiCall("GET", `lists/${id}`); if (L.edits === e0 && !queue().length && L.open === id) take(r); } catch { /* no connection: keep the copy */ }
     }, 5000);
   }
   // departments = sections (blue bars, in the order they come up; a bar's ≡ moves the whole department), each folds away with its ▾ / ▸
@@ -327,7 +332,9 @@
       if (fresh) Object.assign(it, { for_ids: null, assigned_by: null, due: null });
       const twin = (x) => x !== it && x.done === it.done && x.text.trim().toLowerCase() === it.text.trim().toLowerCase();
       L.items = it.done ? L.items.filter((x) => !twin(x)) : L.items.some(twin) ? L.items.filter((x) => x !== it) : L.items;   // never the same thing twice
-      L.items.sort((a, c) => a.done - c.done); drawList();
+      L.items.sort((a, c) => a.done - c.done);
+      const li = done && document.querySelector(`#main [data-lt="${CSS.escape(String(it.client_id || it.id))}"]`)?.closest("li");
+      if (li) { li.classList.add("ldone", "lgoing"); setTimeout(drawList, 300); } else drawList();
       send({ method: "PUT", path: `lists/${l.id}/items/${k}`, body: { done: it.done, ...(fresh ? { fresh: true } : {}) } });
     };
     $("#main").querySelectorAll("[data-lt]").forEach((b) => b.onchange = () => {
@@ -456,7 +463,8 @@
     .litems label { flex: 1; display: flex; align-items: center; gap: 12px; padding: 6px 12px; min-height: 40px; box-sizing: border-box; cursor: pointer; min-width: 0; }
     .litems input[type=checkbox] { width: 22px; height: 22px; flex: none; } .litems span { display: grid; min-width: 0; } .litems b { font-weight: 500; font-size: 14px; overflow-wrap: anywhere; }
     .litems small { font-size: 12.5px; } .litems small.lby { color: var(--muted); font-size: 11.5px; }
-    .litems li.ldone b { text-decoration: line-through; color: var(--muted); } .lempty { padding: 14px 12px; color: var(--muted); }
+    .litems li.ldone b { text-decoration: line-through; color: var(--muted); }
+    .litems li.lgoing { opacity: .35; transition: opacity .3s; pointer-events: none; }   /* just ticked: fades, then drops to Completed */ .lempty { padding: 14px 12px; color: var(--muted); }
     .lmore { flex: none; width: 32px; border: 0; background: transparent; color: var(--muted); font-size: 15px; padding: 6px 0; cursor: pointer; }
     .ldonehead { display: block; width: 100%; padding: 6px 10px; background: var(--brand); color: #fff; border: 0; border-top: 1px solid rgba(255,255,255,.25); font: inherit; font-weight: 700; font-size: 14px; text-align: center; cursor: pointer; }
     .lbin { flex: none; width: 40px; align-self: stretch; border: 0; background: transparent; color: var(--del-text, #c92a2a); cursor: pointer; display: flex; align-items: center; justify-content: center; }

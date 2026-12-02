@@ -2,6 +2,9 @@
 
 ## Next version (not released yet)
 
+## 1.0.60
+- 🛒 Lists: ticking something off shows straight away (the line fades and drops to Completed) and no longer pops back unticked for a few seconds on a slow connection.
+
 ## 1.0.59
 - 📅 Month calendar: each person's name at the top of the grid sits on a light shade of their colour, so the columns are easier to tell apart.
 - 📅 Month calendar: on a day where entries carry on from the day before, the second and third lines no longer squash on top of each other.
